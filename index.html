@@ -141,6 +141,13 @@
       <button data-x="glb">GLB</button><button data-x="stl">STL</button><button data-x="obj">OBJ</button><button data-x="ply">PLY</button>
     </div>
     <button id="xSave" class="primary small">Save all on this headset (one ZIP in Downloads)</button>
+    <label>Email the PDF + ZIP to</label>
+    <div class="row"><input id="rTo" type="email" placeholder="name@company.com, second@company.com"><button id="xMail" style="flex:0 0 auto">Send email</button></div>
+    <details><summary>Email setup (once)</summary>
+      <p class="hint">Uses a small Google Apps Script under your own Google account (see <code>email/Code.gs</code> in the app files for the 3-minute setup). Paste its Web app URL and the same secret words here.</p>
+      <label>Apps Script Web app URL</label><input id="mailUrl" placeholder="https://script.google.com/macros/s/…/exec">
+      <label>Secret words</label><input id="mailSecret" type="password">
+    </details>
   </section>
 
   <div id="status">Ready.</div>

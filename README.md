@@ -167,6 +167,21 @@ The 3D menu (point and pull TRIGGER, or poke with a finger) has these tabs, so y
 | **Inspect** | step through features, OK / Missing / Shifted / Wrong size, marks, notes, hole probing (AR), "All rest OK" |
 | **Report** | Accept / Reject / Hold, part no., job no., inspector, remarks (typed on a VR keyboard), the full table, a live picture of the report. **Save all (ZIP)** puts PDF, IGES, GLB, STL, OBJ, PLY, CSV and JSON in one ZIP in the headset's Downloads folder |
 
+### Email the report from the headset
+
+Report tab → **To:** (type on the VR keyboard, or pick a recent address) → **Send email**. The person gets
+the PDF and the ZIP (PDF, IGES, GLB, STL, OBJ, PLY, CSV, JSON) with a short summary in the email text.
+
+A browser cannot send email by itself, so this uses a small **Google Apps Script running under your own
+Google account** (free; nothing else to host). One-time setup, about 3 minutes, all in the headset browser:
+
+1. Open https://script.google.com → **New project**, paste [`email/Code.gs`](email/Code.gs), change `SECRET`
+   to your own words, save.
+2. **Deploy → New deployment → Web app**, Execute as **Me**, access **Anyone** → Deploy → allow.
+3. Copy the Web app URL. In Part Inspector, section 5 → **Email setup**: paste the URL and the same secret.
+
+Gmail allows about 25 MB of attachments per email and ~100 emails a day on a free account.
+
 Opening a *new* file from the headset's own storage uses the Quest file picker, which the browser shows
 only outside VR: Models → "Exit and open a file". After that the file is listed inside VR.
 

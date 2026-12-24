@@ -1309,6 +1309,13 @@ function panelRows() {
       B('Page ▶', false, () => { S.reportPage = Math.min(pages - 1, S.reportPage + 1); }),
       B('Refresh picture', false, () => updateReportPreview()),
     ] });
+    const toTxt = info.emailTo ? (info.emailTo.length > 22 ? info.emailTo.slice(0, 21) + '…' : info.emailTo) : '—';
+    rows.push({ label: `EMAIL PDF + ZIP${mailCfg().url ? '' : '   (not set up yet: flat page → Email setup)'}`, items: [
+      B('To: ' + toTxt, false, () => openKeyboard('Email to (comma for several)', info.emailTo || '', (t) => { info.emailTo = t.replace(/\s+/g, ''); saveInsp(); }, { lower: true })),
+      B('Send email', false, () => sendEmail().catch((err) => status(err.message, 'err')), { color: '#30d158' }),
+    ] });
+    const rec = recentEmails().filter((e) => e !== info.emailTo).slice(0, 3);
+    if (rec.length) rows.push({ label: 'RECENT', hideLabel: true, items: rec.map((e) => B(e.length > 24 ? e.slice(0, 23) + '…' : e, false, () => { info.emailTo = e; saveInsp(); })) });
     rows.push({ label: 'SAVE ON THIS HEADSET → Downloads (ZIP = PDF, IGES, GLB, STL, OBJ, PLY, CSV, JSON)', items: [
       B('Save all (ZIP)', false, () => saveAllOnHeadset().catch((err) => status(err.message, 'err')), { color: '#64d2ff' }),
       B('Save PDF', false, () => doExport('pdf').catch((err) => status(err.message, 'err'))),
@@ -1319,8 +1326,8 @@ function panelRows() {
 }
 
 // ---------- in-VR keyboard (point and click, or poke with a finger) ----------
-function openKeyboard(label, value, done) {
-  S.kb = { label, value: value || '', done, caps: true, sym: false };
+function openKeyboard(label, value, done, opts = {}) {
+  S.kb = { label, value: value || '', done, caps: !opts.lower && !value, sym: false };
   panel.dirty = true;
 }
 function keyboardRows() {
@@ -1349,6 +1356,8 @@ function keyboardRows() {
   rows.push({ label: 'K4', hideLabel: true, items: [
     B('Shift', k.caps, () => { k.caps = !k.caps; }),
     B(k.sym ? 'ABC' : '#+=', k.sym, () => { k.sym = !k.sym; }),
+    B('@', false, type('@')),
+    B('.com', false, type('.com')),
     B('Space', false, type(' ')),
     B('⌫', false, () => { k.value = k.value.slice(0, -1); }),
   ] });
@@ -1893,7 +1902,7 @@ function renderReportUI() {
   sec.hidden = !S.model;
   if (!S.model) return;
   const info = S.insp.info || (S.insp.info = {});
-  for (const [id, k] of [['rPart', 'partNo'], ['rJob', 'jobNo'], ['rInsp', 'inspector'], ['rRemarks', 'remarks']]) {
+  for (const [id, k] of [['rPart', 'partNo'], ['rJob', 'jobNo'], ['rInsp', 'inspector'], ['rRemarks', 'remarks'], ['rTo', 'emailTo']]) {
     const el = $(id);
     if (document.activeElement !== el) el.value = info[k] || '';
   }
@@ -1950,6 +1959,12 @@ function wireReportUI() {
   });
   sec.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', () => setDecision(b.dataset.dec)));
   sec.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => doExport(b.dataset.x).catch((err) => status(err.message, 'err'))));
+  for (const [id, key] of [['mailUrl', 'mailUrl'], ['mailSecret', 'mailSecret']]) {
+    $(id).value = localStorage.getItem(key) || '';
+    $(id).addEventListener('change', (e) => { localStorage.setItem(key, e.target.value.trim()); panel.dirty = true; });
+  }
+  $('rTo').addEventListener('input', (e) => { (S.insp.info ||= {}).emailTo = e.target.value.replace(/\s+/g, ''); saveInsp(); });
+  $('xMail').addEventListener('click', () => sendEmail().catch((err) => status(err.message, 'err')));
   $('xSave').addEventListener('click', () => saveAllOnHeadset().catch((err) => status(err.message, 'err')));
 }
 wireReportUI();
@@ -2105,19 +2120,81 @@ async function doExport(kind) {
   status(`Saved ${name} (${(blob.size / 1024).toFixed(0)} KB) to Downloads.`, 'ok');
 }
 // every report file in one ZIP, saved to this headset's Downloads folder
-async function saveAllOnHeadset() {
+async function buildZip() {
   if (!S.model) throw new Error('Load a model first.');
   const { zipSync } = await import('three/addons/libs/fflate.module.js');
   const files = {};
+  let pdf = null;
   for (const k of ['pdf', 'iges', 'csv', 'json', 'glb', 'stl', 'obj', 'ply']) {
     status(`Preparing ${k.toUpperCase()} …`);
-    const { blob, name } = await buildOutput(k);
-    files[name] = new Uint8Array(await blob.arrayBuffer());
+    const out = await buildOutput(k);
+    if (k === 'pdf') pdf = out;
+    files[out.name] = new Uint8Array(await out.blob.arrayBuffer());
   }
   const name = baseName() + '_' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16) + '.zip';
-  const zip = new Blob([zipSync(files, { level: 6 })], { type: 'application/zip' });
+  return { zip: new Blob([zipSync(files, { level: 6 })], { type: 'application/zip' }), name, pdf };
+}
+async function saveAllOnHeadset() {
+  const { zip, name } = await buildZip();
   download(zip, name);
   status(`Saved ${name} (${(zip.size / 1024 / 1024).toFixed(1)} MB) to Downloads on this headset.`, 'ok');
+}
+
+// ---------- email the PDF + ZIP (via the inspector's own Google Apps Script, see email/Code.gs) ----------
+const mailCfg = () => ({ url: localStorage.getItem('mailUrl') || '', secret: localStorage.getItem('mailSecret') || '' });
+const recentEmails = () => { try { return JSON.parse(localStorage.getItem('mailRecent')) || []; } catch { return []; } };
+const validEmails = (t) => /^[^@\s,]+@[^@\s,]+\.[^@\s,]+(\s*,\s*[^@\s,]+@[^@\s,]+\.[^@\s,]+)*$/.test((t || '').trim());
+const b64 = async (blob) => {
+  const u = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+function emailBody() {
+  const info = reportInfo(), sm = summary(S.insp);
+  const L = [
+    `Inspection report — ${DECISION[S.insp.decision ?? 'null'].label}`, '',
+    `Part no.: ${info.partNo || '-'}`, `Job / serial no.: ${info.jobNo || '-'}`, `Inspector: ${info.inspector || '-'}`,
+    `CAD model: ${info.model}`, `Date: ${info.date}`, '',
+    `Features: ${sm.total}  OK ${sm.c.ok}  Missing ${sm.c.missing}  Shifted ${sm.c.shifted}  Wrong size ${sm.c.wrongsize}  Not checked ${sm.c.unchecked}`,
+    `Marks: missing on job ${sm.m['missing-on-job']}  extra on job ${sm.m['extra-on-job']}  damage ${sm.m.damage}`,
+  ];
+  const bad = S.insp.features.filter((f) => ['missing', 'shifted', 'wrongsize'].includes(f.status));
+  if (bad.length) { L.push('', 'Problems:'); for (const f of bad) L.push(`  ${f.id} ${featureNominal(f)} — ${STATUS[f.status].label}${f.measured ? ' (' + featureMeasured(f) + ')' : ''}${f.note ? ' — ' + f.note : ''}`); }
+  if (info.remarks) L.push('', 'Remarks: ' + info.remarks);
+  L.push('', 'Attached: PDF report and ZIP (PDF, IGES marks, GLB/STL/OBJ/PLY, CSV, JSON).', 'Sent from Part Inspector on Meta Quest.');
+  return L.join('\n');
+}
+async function sendEmail() {
+  const to = (S.insp.info?.emailTo || '').trim();
+  if (!validEmails(to)) throw new Error('Enter the email address first (Report tab → To).');
+  const { zip, name, pdf } = await buildZip();
+  const subject = `Inspection ${DECISION[S.insp.decision ?? 'null'].label}: ${reportInfo().partNo || S.model.name} ${reportInfo().jobNo || ''}`.trim();
+  const cfg = mailCfg();
+  if (cfg.url) {
+    status(`Sending email to ${to} …`);
+    const payload = {
+      secret: cfg.secret, to, subject, body: emailBody(),
+      attachments: [
+        { name: pdf.name, mimeType: 'application/pdf', data: await b64(pdf.blob) },
+        { name, mimeType: 'application/zip', data: await b64(zip) },
+      ],
+    };
+    // text/plain keeps it a "simple" request (Apps Script does not answer CORS preflights)
+    const r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+    let res = null;
+    try { res = await r.json(); } catch { /* opaque */ }
+    if (!r.ok || !res?.ok) throw new Error('Email not sent: ' + (res?.error || 'HTTP ' + r.status));
+  } else {
+    const files = [new File([pdf.blob], pdf.name, { type: 'application/pdf' }), new File([zip], name, { type: 'application/zip' })];
+    if (!navigator.canShare?.({ files })) throw new Error('Email is not set up yet: on the Report page (flat window) open "Email setup" and paste the Google Apps Script URL.');
+    await navigator.share({ files, title: subject, text: emailBody() });
+  }
+  const rec = [to, ...recentEmails().filter((e) => e !== to)].slice(0, 5);
+  localStorage.setItem('mailRecent', JSON.stringify(rec));
+  S.insp.sentTo = [...(S.insp.sentTo || []), { to, at: Date.now() }];
+  saveInsp();
+  status(`Email sent to ${to} with ${pdf.name} and ${name}.`, 'ok');
 }
 
 // ---------- frame loop ----------
@@ -2192,4 +2269,4 @@ renderer.setAnimationLoop(() => {
 if (urlParams.get('model')) loadServerModel(urlParams.get('model')).catch((e) => status(e.message, 'err'));
 
 // debugging / tests
-window.__qi = { saveAllOnHeadset, buildOutput, renderViews, setStatus, setDecision, addMark, gotoFeature, curFeature, loadBuffer, solve321, S, deviationAt, modelRoot, camera, renderer, THREE, startXR, panel, ctrls, hands, setPose, placeOnTable };
+window.__qi = { sendEmail, buildZip, saveAllOnHeadset, buildOutput, renderViews, setStatus, setDecision, addMark, gotoFeature, curFeature, loadBuffer, solve321, S, deviationAt, modelRoot, camera, renderer, THREE, startXR, panel, ctrls, hands, setPose, placeOnTable };
