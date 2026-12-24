@@ -87,12 +87,7 @@
       <label>From PC "models" folder</label>
       <div class="row"><select id="serverModels"></select><button id="loadServer" style="flex:0 0 auto">Load</button></div>
     </div>
-    <details id="pcBox"><summary>PC connection (for the installed app)</summary>
-      <label>PC address running serve.py (empty when this page comes from the PC)</label>
-      <input id="pcBase" placeholder="https://192.168.1.20:8443">
-      <p class="hint">Used for the PC model list and "Save all to PC". On the Quest, open this address once in the browser and accept the certificate warning.</p>
-    </details>
-    <label>Or open a file on this device</label>
+    <label>Open a model from this headset</label>
     <input type="file" id="file" accept=".igs,.iges,.stp,.step,.brep,.brp,.stl,.obj,.ply,.glb,.gltf,.3mf,.fbx,.dae,.amf,.wrl,.vrml,.3ds">
     <p class="hint">CAD: IGES, STEP, BREP · Mesh: STL, OBJ, PLY, GLB/glTF, 3MF, FBX, DAE, AMF, VRML, 3DS. Native SolidWorks/CATIA/NX/Creo files: export STEP or IGES first.</p>
     <div class="row">
@@ -145,7 +140,7 @@
     <div class="row wrap">
       <button data-x="glb">GLB</button><button data-x="stl">STL</button><button data-x="obj">OBJ</button><button data-x="ply">PLY</button>
     </div>
-    <button id="xSave" class="primary small">Save all to PC (reports folder)</button>
+    <button id="xSave" class="primary small">Save all on this headset (one ZIP in Downloads)</button>
   </section>
 
   <div id="status">Ready.</div>

@@ -160,12 +160,12 @@ The 3D menu (point and pull TRIGGER, or poke with a finger) has these tabs, so y
 
 | Tab | What it does |
 |---|---|
-| **Models** | open any model from the PC `models` folder or one kept on the headset (every file you open once is kept, offline). Quality, units and Z-up settings |
+| **Models** | every model you opened once stays on the headset (offline), plus 2 samples. "Open new file from headset" opens the Quest file picker. Quality, units and Z-up settings |
 | **Points** | pick the 6 3-2-1 datum points on the model with the ray, undo, clear |
 | **Move** | rotate / move locks, quick turns, **view zoom** (Zoom −/+, ×5, ×10, Fit, 1:1; left stick also zooms). Zoom only changes the view: measurements are always in true mm |
 | **View** | display mode, overlays, section cut, measure tool |
 | **Inspect** | step through features, OK / Missing / Shifted / Wrong size, marks, notes, hole probing (AR), "All rest OK" |
-| **Report** | Accept / Reject / Hold, part no., job no., inspector, remarks (typed on a VR keyboard), the full table, a live picture of the report, Save all to PC, PDF or GLB to the headset Downloads |
+| **Report** | Accept / Reject / Hold, part no., job no., inspector, remarks (typed on a VR keyboard), the full table, a live picture of the report. **Save all (ZIP)** puts PDF, IGES, GLB, STL, OBJ, PLY, CSV and JSON in one ZIP in the headset's Downloads folder |
 
 Opening a *new* file from the headset's own storage uses the Quest file picker, which the browser shows
 only outside VR: Models → "Exit and open a file". After that the file is listed inside VR.

@@ -1,6 +1,7 @@
 // Offline cache: every app file is stored on the device on first load.
-const CACHE = 'part-inspector-v3';
+const CACHE = 'part-inspector-v4';
 const FILES = [
+  './models/sample-plate-120x80.stl', './models/sample-cube-10mm.igs',
   './', './index.html', './app.js', './align.js', './features.js', './report.js', './vendor/jspdf.umd.min.js',
   './vendor/hands/left.glb', './vendor/hands/right.glb', './manifest.webmanifest', './icon.svg', './icon-512.png',
   './vendor/three.module.js', './vendor/three-mesh-bvh.module.js',
@@ -27,6 +28,6 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // models and the model list always come from the PC (never cached, may change)
-  if (e.request.method !== 'GET' || url.pathname.includes('/api/') || url.pathname.includes('/models/')) return;
+  if (e.request.method !== 'GET' || url.pathname.includes('/api/')) return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
 });

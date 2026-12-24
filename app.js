@@ -654,18 +654,9 @@ $('file').onchange = async (e) => {
   try { await loadBuffer(f.name, await f.arrayBuffer()); } catch (err) { status(err.message, 'err'); console.error(err); }
 };
 
-// The PC running serve.py. Empty = the page itself came from the PC. When the app is installed
-// (hosted on GitHub Pages) the inspector types the PC address once, e.g. https://192.168.1.20:8443
-const pcBase = () => (localStorage.getItem('pcBase') || '').replace(/\/+$/, '');
-const pcUrl = (path) => (pcBase() ? pcBase() + '/' + path : path);
-function setPcBase(v) {
-  v = (v || '').trim();
-  if (v && !/^https?:\/\//.test(v)) v = 'https://' + v;
-  if (v && !/:\d+$/.test(v.replace(/\/+$/, ''))) v = v.replace(/\/+$/, '') + ':8443';
-  localStorage.setItem('pcBase', v);
-  if ($('pcBase')) $('pcBase').value = v;
-  listServerModels();
-}
+// Works fully on the headset. A server list appears only when a developer serves the page with serve.py.
+const pcUrl = (path) => path;
+const SAMPLES = ['sample-plate-120x80.stl', 'sample-cube-10mm.igs']; // bundled with the app (offline)
 async function listServerModels() {
   try {
     const r = await fetch(pcUrl('api/models'), { cache: 'no-store' });
@@ -677,8 +668,7 @@ async function listServerModels() {
     $('serverRow').hidden = list.length === 0;
   } catch {
     S.serverModels = [];
-    $('serverRow').hidden = !pcBase();
-    if (pcBase()) status(`Cannot reach the PC at ${pcBase()}. Is serve.py running? On the Quest, open that address once in the browser and accept the certificate.`, 'warn');
+    $('serverRow').hidden = true;
   }
   if (typeof panel !== 'undefined') panel.dirty = true;
 }
@@ -693,10 +683,6 @@ $('loadServer').onclick = async () => {
   if (!name) return;
   try { await loadServerModel(name); } catch (err) { status(err.message, 'err'); console.error(err); }
 };
-if ($('pcBase')) {
-  $('pcBase').value = pcBase();
-  $('pcBase').addEventListener('change', (e) => setPcBase(e.target.value));
-}
 listServerModels();
 refreshRecent();
 
@@ -1175,22 +1161,20 @@ function panelRows() {
   const ax = S.rotLock === 'free' ? 'world-y' : S.rotLock;
   if (S.tab === 'models') {
     const cut = (t) => (t.length > 26 ? t.slice(0, 25) + '…' : t);
-    const recentOnly = S.recent.filter((f) => !S.serverModels.includes(f.name));
-    const all = [...S.serverModels.map((n) => ({ src: 'pc', name: n })), ...recentOnly.map((f) => ({ src: 'dev', name: f.name }))];
+    const all = [...S.recent.map((f) => ({ src: 'dev', name: f.name })),
+      ...SAMPLES.filter((n) => !S.recent.some((f) => f.name === n)).map((n) => ({ src: 'pc', name: n, sample: true }))];
     const per = 8, pages = Math.max(1, Math.ceil(all.length / per));
     S.modelPage = Math.min(S.modelPage, pages - 1);
     const show = all.slice(S.modelPage * per, S.modelPage * per + per);
-    if (!all.length) rows.push({ label: 'NO MODELS YET — put files in the PC "models" folder, or open one on the flat page once', items: [B('Refresh list', false, () => { listServerModels(); refreshRecent(); })] });
     for (let i = 0; i < show.length; i += 2) {
       const pair = show.slice(i, i + 2);
-      const lbl = i === 0 ? `MODELS — PC folder and files kept on this headset   (page ${S.modelPage + 1}/${pages})` : `models${i}`;
-      rows.push({ label: lbl, hideLabel: i > 0, items: pair.map((m) => B((m.src === 'pc' ? 'PC · ' : 'Quest · ') + cut(m.name), S.model?.name === m.name, () => loadInXR(m.src, m.name))) });
+      const lbl = i === 0 ? `MODELS ON THIS HEADSET   (page ${S.modelPage + 1}/${pages})` : `models${i}`;
+      rows.push({ label: lbl, hideLabel: i > 0, items: pair.map((m) => B((m.sample ? 'Sample · ' : '') + cut(m.name), S.model?.name === m.name, () => loadInXR(m.src, m.name))) });
     }
     rows.push({ label: 'LIST', items: [
       B('◀ Page', false, () => { S.modelPage = Math.max(0, S.modelPage - 1); }),
       B('Page ▶', false, () => { S.modelPage = Math.min(pages - 1, S.modelPage + 1); }),
-      B('Refresh', false, () => { listServerModels(); refreshRecent(); }),
-      B('PC address…', !!pcBase(), () => openKeyboard('PC address (e.g. 192.168.1.20)', pcBase().replace(/^https:\/\//, '').replace(/:8443$/, ''), setPcBase)),
+      B('Refresh', false, () => refreshRecent()),
     ] });
     const q = $('quality'), u = $('units');
     const cycle = (sel) => { sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length; };
@@ -1200,7 +1184,7 @@ function panelRows() {
       B('CAD Z-up', S.zUp, () => { S.zUp = !S.zUp; $('zup').checked = S.zUp; if (S.model && S.xrMode === 'vr') placeOnTable(); }),
     ] });
     rows.push({ label: 'FILE FROM HEADSET STORAGE (the browser opens its file picker only outside VR)', items: [
-      B('Exit and open a file', false, () => { renderer.xr.getSession()?.end(); setTimeout(() => { $('file').scrollIntoView({ block: 'center' }); $('file').closest('section')?.classList.add('flash'); }, 300); }),
+      B('Open new file from headset', false, () => { renderer.xr.getSession()?.end(); setTimeout(() => { $('file').scrollIntoView({ block: 'center' }); $('file').closest('section')?.classList.add('flash'); }, 300); }),
     ] });
   } else if (S.tab === 'points') {
     const n = S.modelPicks.length;
@@ -1325,10 +1309,10 @@ function panelRows() {
       B('Page ▶', false, () => { S.reportPage = Math.min(pages - 1, S.reportPage + 1); }),
       B('Refresh picture', false, () => updateReportPreview()),
     ] });
-    rows.push({ label: 'SAVE (PDF + IGES + GLB/STL/OBJ/PLY + CSV/JSON)', items: [
-      B('Save all to PC', false, () => saveAllToPC().catch((err) => status(err.message, 'err')), { color: '#64d2ff' }),
-      B('PDF to headset', false, () => doExport('pdf').catch((err) => status(err.message, 'err'))),
-      B('GLB to headset', false, () => doExport('glb').catch((err) => status(err.message, 'err'))),
+    rows.push({ label: 'SAVE ON THIS HEADSET → Downloads (ZIP = PDF, IGES, GLB, STL, OBJ, PLY, CSV, JSON)', items: [
+      B('Save all (ZIP)', false, () => saveAllOnHeadset().catch((err) => status(err.message, 'err')), { color: '#64d2ff' }),
+      B('Save PDF', false, () => doExport('pdf').catch((err) => status(err.message, 'err'))),
+      B('Save GLB', false, () => doExport('glb').catch((err) => status(err.message, 'err'))),
     ] });
   }
   return rows;
@@ -1379,8 +1363,8 @@ function panelReadout() {
   const stLine = st && [st[0].slice(0, 66), st[1] === 'err' ? '#ff6961' : st[1] === 'ok' ? '#30d158' : '#9aa0a6'];
   if (S.tab === 'models') {
     if (stLine) L.push(stLine);
-    L.push(['PC = from the PC "models" folder (needs the PC server)', '#9aa0a6']);
-    L.push(['Quest = kept on this headset, works offline', '#9aa0a6']);
+    L.push(['Every file you open once stays on this headset (offline).', '#9aa0a6']);
+    L.push(['New file: "Open new file from headset" (Quest file picker).', '#9aa0a6']);
     return L;
   }
   if (!S.model) return L;
@@ -1966,7 +1950,7 @@ function wireReportUI() {
   });
   sec.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', () => setDecision(b.dataset.dec)));
   sec.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => doExport(b.dataset.x).catch((err) => status(err.message, 'err'))));
-  $('xSave').addEventListener('click', () => saveAllToPC().catch((err) => status(err.message, 'err')));
+  $('xSave').addEventListener('click', () => saveAllOnHeadset().catch((err) => status(err.message, 'err')));
 }
 wireReportUI();
 
@@ -2120,17 +2104,20 @@ async function doExport(kind) {
   download(blob, name);
   status(`Saved ${name} (${(blob.size / 1024).toFixed(0)} KB) to Downloads.`, 'ok');
 }
-async function saveAllToPC() {
+// every report file in one ZIP, saved to this headset's Downloads folder
+async function saveAllOnHeadset() {
   if (!S.model) throw new Error('Load a model first.');
-  const folder = baseName() + '_' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-  const kinds = ['pdf', 'iges', 'csv', 'json', 'glb', 'stl', 'obj', 'ply'];
-  for (const k of kinds) {
-    status(`Saving ${k.toUpperCase()} to PC …`);
+  const { zipSync } = await import('three/addons/libs/fflate.module.js');
+  const files = {};
+  for (const k of ['pdf', 'iges', 'csv', 'json', 'glb', 'stl', 'obj', 'ply']) {
+    status(`Preparing ${k.toUpperCase()} …`);
     const { blob, name } = await buildOutput(k);
-    const r = await fetch(pcUrl(`api/save?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`), { method: 'POST', body: blob });
-    if (!r.ok) throw new Error('Saving to PC failed (is serve.py running on the PC?): ' + r.status);
+    files[name] = new Uint8Array(await blob.arrayBuffer());
   }
-  status(`Saved ${kinds.length} files to the PC: reports/${folder}`, 'ok');
+  const name = baseName() + '_' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16) + '.zip';
+  const zip = new Blob([zipSync(files, { level: 6 })], { type: 'application/zip' });
+  download(zip, name);
+  status(`Saved ${name} (${(zip.size / 1024 / 1024).toFixed(1)} MB) to Downloads on this headset.`, 'ok');
 }
 
 // ---------- frame loop ----------
@@ -2205,4 +2192,4 @@ renderer.setAnimationLoop(() => {
 if (urlParams.get('model')) loadServerModel(urlParams.get('model')).catch((e) => status(e.message, 'err'));
 
 // debugging / tests
-window.__qi = { buildOutput, renderViews, setStatus, setDecision, addMark, gotoFeature, curFeature, loadBuffer, solve321, S, deviationAt, modelRoot, camera, renderer, THREE, startXR, panel, ctrls, hands, setPose, placeOnTable };
+window.__qi = { saveAllOnHeadset, buildOutput, renderViews, setStatus, setDecision, addMark, gotoFeature, curFeature, loadBuffer, solve321, S, deviationAt, modelRoot, camera, renderer, THREE, startXR, panel, ctrls, hands, setPose, placeOnTable };
