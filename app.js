@@ -656,7 +656,7 @@ $('file').onchange = async (e) => {
 
 // Works fully on the headset. A server list appears only when a developer serves the page with serve.py.
 const pcUrl = (path) => path;
-const SAMPLES = ['sample-plate-120x80.stl', 'sample-cube-10mm.igs']; // bundled with the app (offline)
+const SAMPLES = ['P24R5W1008880037.IGS', 'sample-plate-120x80.stl', 'sample-cube-10mm.igs']; // bundled with the app (offline)
 async function listServerModels() {
   try {
     const r = await fetch(pcUrl('api/models'), { cache: 'no-store' });
