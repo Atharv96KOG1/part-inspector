@@ -1,8 +1,8 @@
 // Offline cache: every app file is stored on the device on first load.
-const CACHE = 'part-inspector-v5';
+const CACHE = 'part-inspector-v6';
 const FILES = [
   './models/P24R5W1008880037.IGS', './models/sample-plate-120x80.stl', './models/sample-cube-10mm.igs',
-  './', './index.html', './app.js', './align.js', './features.js', './report.js', './vendor/jspdf.umd.min.js',
+  './', './index.html', './app.js', './align.js', './features.js', './occt-worker.js', './report.js', './vendor/jspdf.umd.min.js',
   './vendor/hands/left.glb', './vendor/hands/right.glb', './manifest.webmanifest', './icon.svg', './icon-512.png',
   './vendor/three.module.js', './vendor/three-mesh-bvh.module.js',
   './vendor/occt-import-js.js', './vendor/occt-import-js.wasm',

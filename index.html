@@ -55,7 +55,7 @@
   .frow.mark input { grid-column:2 / 3; grid-column:2 / 4; }
   .frow button { grid-column:3; justify-self:end; padding:3px 9px; }
   .dot { width:10px; height:10px; border-radius:50%; } .dot.sq { border-radius:2px; }
-  #status { margin-top:10px; padding:9px 10px; border-radius:8px; background:#14171c; font-size:13px; min-height:38px; word-break:break-word; }
+  #status { position:sticky; top:0; z-index:5; margin:0 0 10px; border:1px solid #2e333b; font-size:15px; padding:9px 10px; border-radius:8px; background:#14171c; font-size:13px; min-height:38px; word-break:break-word; }
   #status.ok { color:#30d158; } #status.err { color:#ff6961; } #status.warn { color:#ffd60a; }
   #offline { font-size:12px; color:var(--mute); margin-top:8px; }
   body.xr #panel { display:none; }
@@ -78,7 +78,8 @@
 </head>
 <body>
 <div id="panel">
-  <h1>Part Inspector · 3-2-1</h1>
+  <h1>Part Inspector · 3-2-1 <small id="ver" style="font-size:12px;color:var(--mute);font-weight:400"></small></h1>
+  <div id="status">Ready.</div>
   <p class="sub">Inspect CAD in VR with hands or controllers, put it on the real job in AR, check every feature (Accept / Reject), and export a PDF report and marked-up 3D files.</p>
 
   <section>
@@ -87,8 +88,10 @@
       <label>From PC "models" folder</label>
       <div class="row"><select id="serverModels"></select><button id="loadServer" style="flex:0 0 auto">Load</button></div>
     </div>
+    <label>Built-in models</label>
+    <div class="row"><select id="builtIn"></select><button id="loadBuiltIn" style="flex:0 0 auto">Load</button></div>
     <label>Open a model from this headset</label>
-    <input type="file" id="file" accept=".igs,.iges,.stp,.step,.brep,.brp,.stl,.obj,.ply,.glb,.gltf,.3mf,.fbx,.dae,.amf,.wrl,.vrml,.3ds">
+    <input type="file" id="file">
     <p class="hint">CAD: IGES, STEP, BREP · Mesh: STL, OBJ, PLY, GLB/glTF, 3MF, FBX, DAE, AMF, VRML, 3DS. Native SolidWorks/CATIA/NX/Creo files: export STEP or IGES first.</p>
     <div class="row">
       <div><label>Mesh file units</label>
@@ -150,7 +153,6 @@
     </details>
   </section>
 
-  <div id="status">Ready.</div>
   <div id="offline"></div>
 </div>
 <canvas id="c"></canvas>

@@ -185,6 +185,8 @@ Google account** (free; nothing else to host). One-time setup, about 3 minutes, 
 
 Gmail allows about 25 MB of attachments per email and ~100 emails a day on a free account.
 
+If a model does not appear: check the status line at the top of the page (it shows the version and any error), try **Built-in models → Load**, or start VR and pick it in the **Models** tab. Big IGES files take up to a minute on the headset.
+
 Opening a *new* file from the headset's own storage uses the Quest file picker, which the browser shows
 only outside VR: Models → "Exit and open a file". After that the file is listed inside VR.
 

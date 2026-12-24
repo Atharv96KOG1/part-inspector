@@ -172,6 +172,10 @@ const S = {
 };
 window.S = S;
 
+const APP_VERSION = '1.1.0';
+if ($('ver')) $('ver').textContent = 'v' + APP_VERSION;
+window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error), 'err'));
+window.addEventListener('unhandledrejection', (e) => status('Error: ' + (e.reason?.message || e.reason), 'err'));
 function status(msg, cls = '') {
   const s = $('status');
   s.textContent = msg;
@@ -276,32 +280,104 @@ async function parseScene(ext, buf) {
   throw new Error('Unsupported file type .' + ext);
 }
 
+// File type from the content when the name has no usable extension (the Quest file picker can
+// hand over Downloads files under a generic name).
+function sniffType(buf) {
+  const u = new Uint8Array(buf, 0, Math.min(buf.byteLength, 4096));
+  const head = new TextDecoder('latin1').decode(u);
+  const line1 = head.split(/\r?\n/)[0] || '';
+  if (/^ISO-10303-21/.test(head.trimStart())) return 'step';
+  if (line1.length >= 73 && /^[SG]$/.test(line1[72]) && /^\s*\d+\s*$/.test(line1.slice(73, 80))) return 'igs';
+  if (/^\s*DBRep_DrawableShape|^\s*CASCADE Topology/.test(head)) return 'brep';
+  if (u[0] === 0x67 && u[1] === 0x6c && u[2] === 0x54 && u[3] === 0x46) return 'glb'; // glTF
+  if (u[0] === 0x50 && u[1] === 0x4b) return '3mf'; // zip container
+  if (/^ply\r?\n/.test(head)) return 'ply';
+  if (/^\s*\{[\s\S]*"asset"/.test(head)) return 'gltf';
+  if (/^Kaydara FBX Binary/.test(head) || /; FBX \d/.test(head)) return 'fbx';
+  if (/<COLLADA/i.test(head)) return 'dae';
+  if (/<amf/i.test(head)) return 'amf';
+  if (/^#VRML/.test(head)) return 'wrl';
+  if (u[0] === 0x4d && u[1] === 0x4d) return '3ds';
+  if (/^\s*solid\s/.test(head) && /facet\s+normal/.test(head)) return 'stl';
+  if (/^\s*(v|vn|vt|f|o|g|mtllib)\s/m.test(head)) return 'obj';
+  // binary STL: 80-byte header + triangle count that matches the file size
+  if (buf.byteLength >= 84) {
+    const n = new DataView(buf).getUint32(80, true);
+    if (84 + n * 50 === buf.byteLength) return 'stl';
+  }
+  return null;
+}
+
+let occtWorker = null, occtJob = 0;
+function occtInWorker(kind, data, params) {
+  return new Promise((resolve, reject) => {
+    try { occtWorker ??= new Worker('occt-worker.js'); } catch (e) { reject(e); return; }
+    const id = ++occtJob;
+    const done = (e) => {
+      if (e.data?.id !== id) return;
+      occtWorker.removeEventListener('message', done);
+      occtWorker.removeEventListener('error', fail);
+      if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.meshes);
+    };
+    const fail = (e) => { occtWorker.removeEventListener('message', done); occtWorker = null; reject(new Error(e.message || 'worker failed')); };
+    occtWorker.addEventListener('message', done);
+    occtWorker.addEventListener('error', fail);
+    occtWorker.postMessage({ id, kind, data, params }, [data.buffer]);
+  });
+}
+async function occtOnPage(kind, data, params) {
+  const occt = await getOcct();
+  const res = kind === 'iges' ? occt.ReadIgesFile(data, params) : kind === 'step' ? occt.ReadStepFile(data, params) : occt.ReadBrepFile(data, params);
+  if (!res || !res.success) throw new Error('read-failed');
+  return res.meshes.map((m) => ({ pos: m.attributes.position.array, idx: m.index ? Uint32Array.from(m.index.array) : null, faces: (m.brep_faces || []).map((f) => [f.first, f.last]) }));
+}
+
 async function loadBuffer(name, buf) {
-  const ext = name.split('.').pop().toLowerCase();
+  let ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+  if (!ALL_EXT.includes(ext)) {
+    const t = sniffType(buf);
+    if (!t) throw new Error(`Cannot tell what kind of file "${name}" is. Supported: ${ALL_EXT.join(' ')}`);
+    ext = t;
+  }
+  const t0 = performance.now();
+  const tick = setInterval(() => status(`Reading ${name} … ${((performance.now() - t0) / 1000).toFixed(0)} s (big CAD files take up to a minute on the headset)`), 1000);
   status(`Reading ${name} …`);
   await new Promise((r) => setTimeout(r, 30));
+  try {
+    return await loadBufferInner(name, buf, ext);
+  } finally {
+    clearInterval(tick);
+  }
+}
+
+async function loadBufferInner(name, buf, ext) {
   const geoms = [];
   let faceGroups = null;
   if (CAD_EXT.includes(ext)) {
-    const occt = await getOcct();
     const q = QUALITY[$('quality').value] || QUALITY.normal;
     const params = { linearUnit: 'millimeter', linearDeflectionType: 'absolute_value', linearDeflection: q.lin, angularDeflection: q.ang };
-    const data = new Uint8Array(buf);
-    const res = ext.startsWith('i') ? occt.ReadIgesFile(data, params)
-      : ext.startsWith('s') ? occt.ReadStepFile(data, params) : occt.ReadBrepFile(data, params);
-    if (!res || !res.success) throw new Error('Could not read this file. Is it a valid IGES/STEP/BREP?');
+    const kind = ext.startsWith('i') ? 'iges' : ext.startsWith('s') ? 'step' : 'brep';
+    let meshes;
+    try {
+      meshes = await occtInWorker(kind, new Uint8Array(buf.slice(0)), params);
+    } catch (err) {
+      if (err.message === 'read-failed') throw new Error('Could not read this file. Is it a valid IGES/STEP/BREP?');
+      console.warn('worker conversion failed, converting on the page', err);
+      try { meshes = await occtOnPage(kind, new Uint8Array(buf.slice(0)), params); } catch (e2) {
+        throw new Error(e2.message === 'read-failed' ? 'Could not read this file. Is it a valid IGES/STEP/BREP?' : 'CAD conversion failed: ' + e2.message);
+      }
+    }
     faceGroups = [];
     let triOffset = 0;
-    for (const m of res.meshes) {
+    for (const m of meshes) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3));
-      const ia = m.index ? Uint32Array.from(m.index.array) : null;
-      if (ia) g.setIndex(new THREE.BufferAttribute(ia, 1));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+      if (m.idx) g.setIndex(new THREE.BufferAttribute(m.idx, 1));
       geoms.push(g);
-      const nTri = ia ? ia.length / 3 : m.attributes.position.array.length / 9;
-      for (const bf of m.brep_faces || []) {
+      const nTri = m.idx ? m.idx.length / 3 : m.pos.length / 9;
+      for (const [first, last] of m.faces) {
         const arr = [];
-        for (let t = bf.first; t <= bf.last; t++) arr.push(triOffset + t);
+        for (let t = first; t <= last; t++) arr.push(triOffset + t);
         faceGroups.push(arr);
       }
       triOffset += nTri;
@@ -576,6 +652,7 @@ function placeForDesktop() {
 
 let vrStartQuat = new THREE.Quaternion();
 function placeOnTable() {
+  if (!S.model) return;
   const q = baseQuat();
   // height of the lowest point after rotation, so the part rests on the table
   const box = S.model.geom.boundingBox.clone();
@@ -588,6 +665,7 @@ function placeOnTable() {
 }
 
 function placeInFront() {
+  if (!S.model) return;
   setPose(baseQuat(), new THREE.Vector3(0, 1.1, -0.6), 1);
 }
 
@@ -637,8 +715,8 @@ function refreshPicks() {
     ul.appendChild(li);
   });
   const ready = S.model && S.modelPicks.length === 6;
-  $('enterAR').disabled = !S.model || !xr.ar;
-  $('enterVR').disabled = !S.model || !xr.vr;
+  $('enterAR').disabled = !xr.ar;
+  $('enterVR').disabled = !xr.vr;
   $('pickHint').textContent = !S.model ? 'Load a model first.'
     : ready ? 'All 6 points picked. 3-2-1 alignment is available in AR.'
     : `Click on the model: ${STEPS[S.modelPicks.length].label}. Drag to rotate, scroll/pinch to zoom. (Only for precise 3-2-1 alignment in AR; grab-and-place works without it.)`;
@@ -651,12 +729,21 @@ $('zup').onchange = (e) => { S.zUp = e.target.checked; if (S.model) placeForDesk
 $('file').onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
+  status(`Opening ${f.name} (${(f.size / 1048576).toFixed(1)} MB) …`);
   try { await loadBuffer(f.name, await f.arrayBuffer()); } catch (err) { status(err.message, 'err'); console.error(err); }
+  e.target.value = ''; // allow picking the same file again
 };
 
 // Works fully on the headset. A server list appears only when a developer serves the page with serve.py.
 const pcUrl = (path) => path;
 const SAMPLES = ['P24R5W1008880037.IGS', 'sample-plate-120x80.stl', 'sample-cube-10mm.igs']; // bundled with the app (offline)
+function fillBuiltIn() {
+  const sel = $('builtIn');
+  if (!sel) return;
+  sel.innerHTML = SAMPLES.map((n) => `<option>${n}</option>`).join('');
+  $('loadBuiltIn').onclick = () => loadServerModel(sel.value).catch((err) => { status(err.message, 'err'); console.error(err); });
+}
+fillBuiltIn();
 async function listServerModels() {
   try {
     const r = await fetch(pcUrl('api/models'), { cache: 'no-store' });
@@ -766,11 +853,13 @@ async function startXR(mode) {
     } else {
       scene.background = BG_VR;
       env.visible = true;
+      if (S.display === 'ghost') { S.display = 'solid'; applyDisplay(); } // easier to see in the headset
       hud.visible = false;
       realMarkers.clear();
       S.userScale = 1;
       placeOnTable();
     }
+    if (!S.model) S.tab = 'models'; // no model yet: open the model list first
     panel.mesh.visible = true;
     panel.dirty = true;
   } catch (err) {
