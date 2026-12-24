@@ -4,6 +4,15 @@ The APK puts **Part Inspector** in the headset's app library like any other app.
 `https://atharv96kog1.github.io/part-inspector/` in the Quest browser engine (the only engine on Quest
 that runs WebXR: VR, passthrough AR and hand tracking). After the first launch the app works **offline**.
 
+## Download
+
+APK: https://github.com/Atharv96KOG1/part-inspector/releases/latest/download/PartInspector-1.0.0.apk
+(all versions: https://github.com/Atharv96KOG1/part-inspector/releases)
+
+The Quest cannot install an APK from its own browser or Files app: download it on a computer and install
+it over USB as below. Without a computer, open https://atharv96kog1.github.io/part-inspector/ in the Quest
+browser and use **Install app** from the browser menu (same app, installed as a web app).
+
 ## One-time: turn on developer mode
 
 1. Phone: install the **Meta Horizon** app, sign in with the account the headset uses.
@@ -25,7 +34,7 @@ that runs WebXR: VR, passthrough AR and hand tracking). After the first launch t
 4. Install:
 
    ```bash
-   ~/Library/Android/sdk/platform-tools/adb install -r ~/Clinware/part-inspector-apk/PartInspector.apk
+   ~/Library/Android/sdk/platform-tools/adb install -r ~/Downloads/PartInspector-1.0.0.apk
    ```
 
    It prints `Success`.
@@ -33,7 +42,7 @@ that runs WebXR: VR, passthrough AR and hand tracking). After the first launch t
    Pin it to the dock if you like.
 
 Alternative without the terminal: install **Meta Quest Developer Hub** on the Mac, connect the headset,
-and drag `PartInspector.apk` onto the device panel.
+and drag `PartInspector-1.0.0.apk` onto the device panel.
 
 ## First launch
 

@@ -23,6 +23,9 @@ WebXR app that runs in the **Meta Quest Browser**, and you can install it on the
   CAD is read in mm. For mesh files, pick the units (Auto = mm, except glTF/DAE in metres and FBX in cm).
   Native SolidWorks, CATIA, NX or Creo files must be exported to STEP or IGES first.
 
+**Download the Quest app (APK):** [PartInspector-1.0.0.apk](https://github.com/Atharv96KOG1/part-inspector/releases/latest/download/PartInspector-1.0.0.apk)
+· [all releases](https://github.com/Atharv96KOG1/part-inspector/releases) · install steps: [INSTALL-QUEST.md](INSTALL-QUEST.md)
+
 ![VR view with hand tracking](docs/demo-vr-hands.png)
 
 ---
