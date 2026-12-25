@@ -159,13 +159,15 @@ For a precise fit, press **3-2-1 points** in the menu instead (you need the 6 mo
 
 ## Everything inside the headset
 
-The 3D menu (point and pull TRIGGER, or poke with a finger) has these tabs, so you never need the laptop:
+The 3D menu (point and pull TRIGGER, or poke with a finger) has these tabs, so you never need the laptop.
+At the bottom of every tab in VR is a large **ZOOM** bar: **− / + / ×10 / Fit / 1:1** (the left stick and a two-hand pull also zoom). Zoom only changes the view: measurements stay in true mm. In AR the model stays 1:1 on the real part. On the flat page, the **+ / − / Fit** buttons sit top right of the 3D view.
+
 
 | Tab | What it does |
 |---|---|
 | **Models** | every model you opened once stays on the headset (offline), plus 2 samples. "Open new file from headset" opens the Quest file picker. Quality, units and Z-up settings |
 | **Points** | pick the 6 3-2-1 datum points on the model with the ray, undo, clear |
-| **Move** | rotate / move locks, quick turns, **view zoom** (Zoom −/+, ×5, ×10, Fit, 1:1; left stick also zooms). Zoom only changes the view: measurements are always in true mm |
+| **Move** | rotate / move locks, quick turns |
 | **View** | display mode, overlays, section cut, measure tool |
 | **Inspect** | step through features, OK / Missing / Shifted / Wrong size, marks, notes, hole probing (AR), "All rest OK" |
 | **Report** | Accept / Reject / Hold, part no., job no., inspector, remarks (typed on a VR keyboard), the full table, a live picture of the report. **Save all (ZIP)** puts PDF, IGES, GLB, STL, OBJ, PLY, CSV and JSON in one ZIP in the headset's Downloads folder |

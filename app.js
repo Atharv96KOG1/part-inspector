@@ -172,7 +172,7 @@ const S = {
 };
 window.S = S;
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 if ($('ver')) $('ver').textContent = 'v' + APP_VERSION;
 window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error), 'err'));
 window.addEventListener('unhandledrejection', (e) => status('Error: ' + (e.reason?.message || e.reason), 'err'));
@@ -764,6 +764,12 @@ if ($('goBar')) {
   $('goPick').onclick = () => $('file').click();
   $('goClose').onclick = () => { hideGoBar(); S.returnTo = null; };
 }
+if ($('zoomIn')) {
+  const dolly = (k) => { camera.position.sub(controls.target).multiplyScalar(k).add(controls.target); controls.update(); };
+  $('zoomIn').onclick = () => dolly(1 / 1.3);
+  $('zoomOut').onclick = () => dolly(1.3);
+  $('zoomFit').onclick = () => { if (S.model) placeForDesktop(); };
+}
 function fillBuiltIn() {
   const sel = $('builtIn');
   if (!sel) return;
@@ -1212,7 +1218,7 @@ function moveSection(mm) {
 }
 
 // ---------- 3D menu panel (ray click, pinch, or finger poke) ----------
-const PW = 1024, PH = 1260;
+const PW = 1024, PH = 1480;
 const panel = (() => {
   const cv = document.createElement('canvas');
   cv.width = PW; cv.height = PH;
@@ -1226,7 +1232,7 @@ const panel = (() => {
   return { cv, ctx: cv.getContext('2d'), tex, mesh, w, buttons: [], hover: new Set(), dirty: true, key: '' };
 })();
 let panelPlaced = false;
-const REPORT_LINES = 9;
+const REPORT_LINES = 5;
 const reportPreview = (() => {
   const w = 0.42, h = w * 760 / 1200;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
@@ -1338,15 +1344,6 @@ function panelRows() {
         B('180°', false, () => rotateAboutCenter(ax, 180)),
         B('Reset pose', false, () => { S.userScale = 1; placeOnTable(); }),
       ] });
-      const zoom = (k) => () => { S.trueScale = false; setScale(S.userScale * k); };
-      rows.push({ label: `VIEW ZOOM ×${S.userScale.toFixed(2)} — view only: every measurement stays in true mm   (left stick)`, items: [
-        B('1:1 true size', S.trueScale, () => { S.trueScale = true; setScale(1); }),
-        B('Zoom −', false, zoom(1 / 1.25)),
-        B('Zoom +', false, zoom(1.25)),
-        B('×5', false, () => { S.trueScale = false; setScale(5); }),
-        B('×10', false, () => { S.trueScale = false; setScale(10); }),
-        B('Fit 50 cm', false, () => { S.trueScale = false; setScale(0.5 / (S.model.diag * MM)); }),
-      ] });
     }
   } else if (S.tab === 'view') {
     rows.push({ label: 'DISPLAY   (stick click cycles)', items: [
@@ -1438,6 +1435,18 @@ function panelRows() {
       B('Save PDF', false, () => doExport('pdf').catch((err) => status(err.message, 'err'))),
       B('Save GLB', false, () => doExport('glb').catch((err) => status(err.message, 'err'))),
     ] });
+  }
+  if (S.model && S.xrMode === 'vr') {
+    const zoom = (k) => () => { S.trueScale = false; setScale(S.userScale * k); };
+    rows.push({ label: `ZOOM  ×${S.userScale.toFixed(2)}   — view only, measurements stay true mm   (left stick also zooms)`, big: true, items: [
+      B('−', false, zoom(1 / 1.25), { color: '#64d2ff' }),
+      B('+', false, zoom(1.25), { color: '#64d2ff' }),
+      B('×10', S.userScale > 9.99 && S.userScale < 10.01, () => { S.trueScale = false; setScale(10); }),
+      B('Fit', false, () => { S.trueScale = false; setScale(0.5 / (S.model.diag * MM)); }),
+      B('1:1', S.userScale === 1, () => { S.trueScale = true; setScale(1); }),
+    ] });
+  } else if (S.model && S.xrMode === 'ar' && !S.kb) {
+    rows.push({ label: 'ZOOM is off in AR: the model must stay 1:1 on the real part (use VR to zoom)', items: [] });
   }
   return rows;
 }
@@ -1570,7 +1579,7 @@ function drawPanel() {
     g.fillStyle = '#8b939c';
     if (!row.hideLabel) { g.fillText(row.label, 34, y + 20); y += 32; }
     const n = row.items.length, gap = 10, x0 = 30, wAll = PW - 60;
-    const bw = (wAll - gap * (n - 1)) / n, bh = 62;
+    const bw = (wAll - gap * (n - 1)) / Math.max(n, 1), bh = row.big ? 92 : 62;
     row.items.forEach((b, i) => {
       const x = x0 + i * (bw + gap);
       const id = row.label.split(' ')[0] + ':' + b.text;
@@ -1579,19 +1588,20 @@ function drawPanel() {
       g.beginPath(); g.roundRect(x, y, bw, bh, 12); g.fill();
       if (hov) { g.strokeStyle = '#64d2ff'; g.lineWidth = 3; g.stroke(); }
       g.fillStyle = b.active ? '#ffffff' : (b.color || '#e8eaed');
-      g.font = `${b.active ? 700 : 600} ${bw < 110 ? 24 : 28}px system-ui, sans-serif`;
+      g.font = `${b.active ? 700 : 600} ${row.big ? (b.text.length <= 1 ? 64 : 34) : bw < 110 ? 24 : 28}px system-ui, sans-serif`;
       g.textAlign = 'center';
-      g.fillText(b.text, x + bw / 2, y + bh / 2 + 10);
+      g.fillText(b.text, x + bw / 2, y + bh / 2 + (row.big && b.text.length <= 1 ? 20 : 10));
       g.textAlign = 'left';
       panel.buttons.push({ id, x, y, w: bw, h: bh, onClick: b.onClick });
     });
-    y += bh + (row.hideLabel ? 10 : 14);
+    y += n ? bh + (row.hideLabel ? 10 : 14) : 6;
   }
   y += 8;
   g.strokeStyle = '#2e333b'; g.beginPath(); g.moveTo(30, y); g.lineTo(PW - 30, y); g.stroke();
   y += 38;
   g.font = '500 25px ui-monospace, Menlo, monospace';
   for (const [t, c] of read) { g.fillStyle = c; g.fillText(t, 34, y); y += 36; }
+  panel.lastY = y; // for layout checks
   panel.tex.needsUpdate = true;
 }
 
@@ -1620,7 +1630,7 @@ function cameraFrame() {
 function placePanel(force = false) {
   if (S.xrMode === 'vr' && !force) {
     // fixed spot at the left of the inspection table, tilted towards the user
-    panel.mesh.position.set(TABLE_POS.x - 0.62, TABLE_TOP + 0.36, TABLE_POS.z + 0.3);
+    panel.mesh.position.set(TABLE_POS.x - 0.62, TABLE_TOP + 0.42, TABLE_POS.z + 0.3);
     panel.mesh.lookAt(0, TABLE_TOP + 0.45, 0);
     panelPlaced = true;
     return;
