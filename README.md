@@ -160,7 +160,7 @@ For a precise fit, press **3-2-1 points** in the menu instead (you need the 6 mo
 ## Everything inside the headset
 
 The 3D menu (point and pull TRIGGER, or poke with a finger) has these tabs, so you never need the laptop.
-At the bottom of every tab in VR is a large **ZOOM** bar: **− / + / ×10 / Fit / 1:1** (the left stick and a two-hand pull also zoom). Zoom only changes the view: measurements stay in true mm. In AR the model stays 1:1 on the real part. On the flat page, the **+ / − / Fit** buttons sit top right of the 3D view.
+At the bottom of every tab in VR is a large **ZOOM** bar: **− / + / ×10 / Fit / 1:1** (the left stick and a two-hand pull also zoom). Zoom only changes the view: measurements stay in true mm. The same bar works in AR: zooming lifts the model off the real part for a close look (tip probing and marks pause), and **1:1** puts it back exactly where it was placed or aligned. On the flat page, the **+ / − / Fit** buttons sit top right of the 3D view.
 
 
 | Tab | What it does |

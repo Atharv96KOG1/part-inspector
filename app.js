@@ -172,7 +172,7 @@ const S = {
 };
 window.S = S;
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 if ($('ver')) $('ver').textContent = 'v' + APP_VERSION;
 window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error), 'err'));
 window.addEventListener('unhandledrejection', (e) => status('Error: ' + (e.reason?.message || e.reason), 'err'));
@@ -919,6 +919,7 @@ function onXREnd() {
 }
 
 function startPlace() {
+  arHome = null;
   S.arState = 'place';
   S.aligned = false;
   S.userScale = 1;
@@ -936,6 +937,7 @@ function lockPlacement() {
   saveInsp();
 }
 function nudge(axis, mm) {
+  if (S.userScale !== 1) { arMsg = 'Press 1:1 first: nudge steps are exact mm only at true size.'; panel.dirty = true; return; }
   const a = lockAxisWorld(axis, modelRoot.quaternion);
   modelRoot.position.addScaledVector(a, mm * MM);
   modelRoot.updateMatrixWorld(true);
@@ -1071,6 +1073,7 @@ function snapshotGrab() {
 function startGrab(c) {
   if (!S.model || grabbers.includes(c)) return;
   if (!(S.xrMode === 'vr' || (S.xrMode === 'ar' && S.arState === 'place'))) return;
+  if (S.xrMode === 'ar') arHome = null; // moved by hand: 1:1 keeps the new spot
   grabbers.push(c);
   if (grabbers.length > 2) grabbers.shift();
   snapshotGrab();
@@ -1142,6 +1145,33 @@ function rotateAboutCenter(axis, deg) {
   keepAboveTable();
 }
 
+let arHome = null; // AR: exact pose on the real part, saved before zooming away from 1:1
+function zoomTo(k) {
+  if (!S.model) return;
+  if (S.xrMode === 'ar' && S.userScale === 1 && Math.abs(k - 1) > 1e-6) {
+    arHome = { p: modelRoot.position.clone(), q: modelRoot.quaternion.clone() };
+  }
+  if (Math.abs(k - 1) < 0.02) {
+    S.trueScale = true;
+    if (S.xrMode === 'ar' && arHome) {
+      S.userScale = 1;
+      modelRoot.position.copy(arHome.p);
+      modelRoot.quaternion.copy(arHome.q);
+      modelRoot.scale.setScalar(MM);
+      modelRoot.updateMatrixWorld(true);
+      arHome = null;
+      panel.dirty = true;
+      return;
+    }
+    setScale(1);
+    S.userScale = 1;
+  } else {
+    S.trueScale = false;
+    setScale(k);
+  }
+  panel.dirty = true;
+}
+const zoomBy = (f) => zoomTo(S.userScale * f);
 function setScale(s) {
   const c = centerWorld();
   setPose(modelRoot.quaternion.clone(), c, THREE.MathUtils.clamp(s, 0.05, 200));
@@ -1436,17 +1466,17 @@ function panelRows() {
       B('Save GLB', false, () => doExport('glb').catch((err) => status(err.message, 'err'))),
     ] });
   }
-  if (S.model && S.xrMode === 'vr') {
-    const zoom = (k) => () => { S.trueScale = false; setScale(S.userScale * k); };
-    rows.push({ label: `ZOOM  ×${S.userScale.toFixed(2)}   — view only, measurements stay true mm   (left stick also zooms)`, big: true, items: [
-      B('−', false, zoom(1 / 1.25), { color: '#64d2ff' }),
-      B('+', false, zoom(1.25), { color: '#64d2ff' }),
-      B('×10', S.userScale > 9.99 && S.userScale < 10.01, () => { S.trueScale = false; setScale(10); }),
-      B('Fit', false, () => { S.trueScale = false; setScale(0.5 / (S.model.diag * MM)); }),
-      B('1:1', S.userScale === 1, () => { S.trueScale = true; setScale(1); }),
+  if (S.model && (S.xrMode === 'vr' || S.xrMode === 'ar')) {
+    const ar = S.xrMode === 'ar';
+    const note = ar ? (S.userScale === 1 ? 'on the real part (1:1)' : 'OFF the real part: 1:1 puts it back exactly')
+      : 'view only, measurements stay true mm   (left stick also zooms)';
+    rows.push({ label: `ZOOM  ×${S.userScale.toFixed(2)}   — ${note}`, big: true, items: [
+      B('−', false, () => zoomBy(1 / 1.25), { color: '#64d2ff' }),
+      B('+', false, () => zoomBy(1.25), { color: '#64d2ff' }),
+      B('×10', S.userScale > 9.99 && S.userScale < 10.01, () => zoomTo(10)),
+      B('Fit', false, () => zoomTo(0.5 / (S.model.diag * MM))),
+      B('1:1', S.userScale === 1, () => zoomTo(1), { color: ar && S.userScale !== 1 ? '#30d158' : undefined }),
     ] });
-  } else if (S.model && S.xrMode === 'ar' && !S.kb) {
-    rows.push({ label: 'ZOOM is off in AR: the model must stay 1:1 on the real part (use VR to zoom)', items: [] });
   }
   return rows;
 }
@@ -1691,7 +1721,10 @@ function onSelectStart(c) {
   if (tool.startsWith('mark:')) {
     const kind = tool.slice(5);
     if (hit?.kind === 'model') { addMark(kind, toLocal(hit.point)); haptic(c); }
-    else if (S.xrMode === 'ar' && !c.userData.isHand) { addMark(kind, toLocal(tipWorld(c))); haptic(c); }
+    else if (S.xrMode === 'ar' && !c.userData.isHand) {
+      if (S.userScale !== 1) { arMsg = 'Zoomed: press 1:1 first, then mark with the tip on the real part.'; return; }
+      addMark(kind, toLocal(tipWorld(c))); haptic(c);
+    }
     return;
   }
   if (S.xrMode === 'ar') {
@@ -1701,6 +1734,7 @@ function onSelectStart(c) {
       return;
     }
     if (c.userData.isHand) { arMsg = 'Use a controller tip (not a hand) to capture or probe points.'; return; }
+    if (S.userScale !== 1) { arMsg = 'Zoomed: press 1:1 first to put the model back on the real part, then probe.'; return; }
     if (sampling || calib) return;
     if (tool === 'probe-hole') { sampling = { ctrl: c, pts: [], t0: performance.now(), kind: 'hole' }; return; }
     if (S.arState === 'capture' && S.realPicks.length >= 6) return;
@@ -1950,6 +1984,11 @@ function textSprite(text, color, px = 40) {
 
 const fmt = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
 function hudLines() {
+  if (S.xrMode === 'ar' && S.model && S.userScale !== 1) {
+    return [['ZOOM ×' + S.userScale.toFixed(2) + ' — model is OFF the real part', '#ffd60a', 40, true],
+      'Look closely at the model. Tip probing and marks are paused.',
+      ['Press 1:1 in the menu to put it back exactly where it was.', '#30d158', 30, true]];
+  }
   const c = ctrls.find((k) => k.userData.source && !k.userData.isHand) || ctrls[0];
   const tipInfo = ctrls.filter((k) => k.userData.source && !k.userData.isHand).map((k) =>
     `${k.userData.hand}: ${k.userData.calibrated ? 'calibrated ' + (k.userData.rms * 1000).toFixed(2) + ' mm' : 'NOT calibrated'}`).join('   ');
