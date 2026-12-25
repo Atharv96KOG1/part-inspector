@@ -172,7 +172,7 @@ const S = {
 };
 window.S = S;
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 if ($('ver')) $('ver').textContent = 'v' + APP_VERSION;
 window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error), 'err'));
 window.addEventListener('unhandledrejection', (e) => status('Error: ' + (e.reason?.message || e.reason), 'err'));
@@ -414,6 +414,7 @@ async function loadBufferInner(name, buf, ext) {
     faceGroups = faceGroups.map((g) => g.map((t) => where.get(key(pre, t))).filter((t) => t !== undefined));
   }
   setModel(geom, name, faceGroups);
+  if (!renderer.xr.isPresenting && !name.startsWith('roundtrip.')) showGoBar('loaded');
   if (!name.startsWith('roundtrip.')) storeRecent(name, buf.slice(0));
 }
 
@@ -737,6 +738,32 @@ $('file').onchange = async (e) => {
 // Works fully on the headset. A server list appears only when a developer serves the page with serve.py.
 const pcUrl = (path) => path;
 const SAMPLES = ['P24R5W1008880037.IGS', 'sample-plate-120x80.stl', 'sample-cube-10mm.igs']; // bundled with the app (offline)
+// Big bar at the bottom of the page: one tap from "model loaded" to seeing it in the headset
+// (the browser needs a tap to enter VR, so it cannot start by itself after a file loads).
+function showGoBar(mode) {
+  const bar = $('goBar');
+  if (!bar) return;
+  const back = S.returnTo;
+  if (mode === 'pick') {
+    $('goMsg').textContent = 'Choose the model file to view in the headset';
+    $('goPick').hidden = false; $('goVR').hidden = true; $('goAR').hidden = true;
+  } else {
+    $('goMsg').textContent = `✓ ${S.model.name} loaded — ${S.insp.features.length} features`;
+    $('goPick').hidden = true; $('goVR').hidden = !xr.vr; $('goAR').hidden = !xr.ar;
+    $('goVR').textContent = back === 'vr' ? 'Back to VR ▶' : 'View in VR ▶';
+    $('goAR').textContent = back === 'ar' ? 'Back to AR ▶' : 'Check on real part (AR) ▶';
+    $('goVR').classList.toggle('primary', back !== 'ar');
+    $('goAR').classList.toggle('primary', back === 'ar');
+  }
+  bar.hidden = false;
+}
+function hideGoBar() { if ($('goBar')) $('goBar').hidden = true; }
+if ($('goBar')) {
+  $('goVR').onclick = () => { hideGoBar(); S.returnTo = null; startXR('vr'); };
+  $('goAR').onclick = () => { hideGoBar(); S.returnTo = null; startXR('ar'); };
+  $('goPick').onclick = () => $('file').click();
+  $('goClose').onclick = () => { hideGoBar(); S.returnTo = null; };
+}
 function fillBuiltIn() {
   const sel = $('builtIn');
   if (!sel) return;
@@ -860,6 +887,7 @@ async function startXR(mode) {
       placeOnTable();
     }
     if (!S.model) S.tab = 'models'; // no model yet: open the model list first
+    hideGoBar();
     panel.mesh.visible = true;
     panel.dirty = true;
   } catch (err) {
@@ -1273,7 +1301,7 @@ function panelRows() {
       B('CAD Z-up', S.zUp, () => { S.zUp = !S.zUp; $('zup').checked = S.zUp; if (S.model && S.xrMode === 'vr') placeOnTable(); }),
     ] });
     rows.push({ label: 'FILE FROM HEADSET STORAGE (the browser opens its file picker only outside VR)', items: [
-      B('Open new file from headset', false, () => { renderer.xr.getSession()?.end(); setTimeout(() => { $('file').scrollIntoView({ block: 'center' }); $('file').closest('section')?.classList.add('flash'); }, 300); }),
+      B('Open new file from headset', false, () => { S.returnTo = S.xrMode; renderer.xr.getSession()?.end(); setTimeout(() => showGoBar('pick'), 300); }),
     ] });
   } else if (S.tab === 'points') {
     const n = S.modelPicks.length;
