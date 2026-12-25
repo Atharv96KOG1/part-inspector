@@ -172,7 +172,7 @@ const S = {
 };
 window.S = S;
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 if ($('ver')) $('ver').textContent = 'v' + APP_VERSION;
 window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error), 'err'));
 window.addEventListener('unhandledrejection', (e) => status('Error: ' + (e.reason?.message || e.reason), 'err'));

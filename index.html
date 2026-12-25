@@ -159,7 +159,14 @@
 <script type="module" src="app.js"></script>
 <script>
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('sw.js').then(() => {
+    // a new version took over: reload once so page and code are the same version
+    let reloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded && !document.body.classList.contains('xr')) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update();
       document.getElementById('offline').textContent = 'Offline ready: app files saved on this device.';
     }).catch(() => {
       document.getElementById('offline').textContent = 'Offline cache unavailable on this connection (see README).';
