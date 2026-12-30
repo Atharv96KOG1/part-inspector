@@ -54,6 +54,17 @@ are CAD values. The mesh chord error is set by the "Surface accuracy" option (de
 
 ---
 
+## Run your own copy or change the code
+
+One command with Docker, on any computer (Windows, Mac, Linux):
+
+```bash
+docker run -d --name part-inspector -p 8080:8080 -p 8443:8443 -e PUBLIC_HOST=<this computer's Wi-Fi IP> -v pi-reports:/data/reports -v pi-cert:/data/cert ghcr.io/atharv96kog1/part-inspector:latest
+```
+
+Then open http://localhost:8080 on the computer, or https://&lt;IP&gt;:8443 on the Quest.
+For full setup, live-reload development, the change checklist and troubleshooting, see **[DEVELOPING.md](DEVELOPING.md)**.
+
 ## 1. Start the app (on your Mac)
 
 Requires Python 3 (already on your Mac). In Terminal:
@@ -238,12 +249,15 @@ Immersive Web Emulator (bundled in `vendor/iwer`) emulates a Quest 3 with contro
 | `features.js` | finds holes, bosses and slot ends in the CAD (cylinder fitting), 3-point circle for hole probing |
 | `report.js` | PDF report, IGES marks writer, CSV / JSON, 3D export |
 | `align.js` | 3-2-1 solve and controller pivot calibration (pure maths, tested) |
-| `serve.py` | local HTTPS server (or `--usb` HTTP for adb) and model list |
+| `serve.py` | local server: HTTPS for the Quest, `--usb` HTTP for adb, `--both` for both; model list, report saving |
+| `Dockerfile`, `compose.yaml`, `.env.example` | container: tests, then a small runtime image (see DEVELOPING.md) |
+| `.github/workflows/docker.yml` | on every push: tests, then stores the image at ghcr.io/atharv96kog1/part-inspector |
+| `scripts/bump-version.sh` | sets the app version and offline cache name before publishing a change |
 | `sw.js`, `manifest.webmanifest` | offline cache and installable app |
 | `vendor/` | three.js and its loaders/exporters, three-mesh-bvh, occt-import-js (IGES/STEP reader, WebAssembly), jsPDF, hand models, IWER emulator |
 | `reports/` | created by "Save all to PC" |
 | `models/` | put your CAD files here; two samples are included |
-| `tests/` | `node tests/align.test.mjs`, `node tests/iges.test.cjs` |
+| `tests/` | `sh tests/run.sh` runs all checks (syntax, 3-2-1 maths, IGES import, version) |
 
 ## Known limits
 

@@ -5,6 +5,10 @@
   python3 serve.py          HTTPS on your local network (self-signed certificate)
   python3 serve.py --usb    plain HTTP on port 8080, for Quest over USB with `adb reverse`
                             (Quest opens http://localhost:8080 — full offline install works best this way)
+  python3 serve.py --both   HTTP on 8080 (this computer) and HTTPS on 8443 (Quest on Wi-Fi) together
+
+Environment (used by Docker): PUBLIC_HOST = this computer's LAN IP for the certificate and the printed
+address; MODELS_DIR, REPORTS_DIR, CERT_DIR = where models are read and reports / certificate are kept.
 
 Put CAD/mesh files in the "models" folder: they show up in the app's list.
 Reports saved from the headset ("Save all to PC") land in the "reports" folder.
@@ -20,12 +24,12 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MODELS = os.path.join(ROOT, "models")
-REPORTS = os.path.join(ROOT, "reports")
-CERT_DIR = os.path.join(ROOT, ".cert")
+MODELS = os.environ.get("MODELS_DIR") or os.path.join(ROOT, "models")
+REPORTS = os.environ.get("REPORTS_DIR") or os.path.join(ROOT, "reports")
+CERT_DIR = os.environ.get("CERT_DIR") or os.path.join(ROOT, ".cert")
 MODEL_EXT = {".igs", ".iges", ".stp", ".step", ".brep", ".brp", ".stl", ".obj", ".ply", ".glb", ".gltf",
              ".3mf", ".fbx", ".dae", ".amf", ".wrl", ".vrml", ".3ds"}
-BLOCKED = (".cert", "serve.py", ".git", "reports")
+BLOCKED = (".cert", "serve.py", ".git", "reports", ".github", "Dockerfile", "compose.yaml", ".dockerignore")
 
 
 def lan_ip():
@@ -68,6 +72,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         super().do_GET()
+
+    def translate_path(self, path):
+        clean = path.split("?")[0].split("#")[0]
+        if clean.startswith("/models/") and os.path.abspath(MODELS) != os.path.join(ROOT, "models"):
+            name = os.path.basename(clean)
+            return os.path.join(MODELS, name)
+        return super().translate_path(path)
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("QUIET_LOG") and " 200 " in (fmt % args) + " ":
+            return
+        super().log_message(fmt, *args)
 
     def do_POST(self):
         from urllib.parse import urlparse, parse_qs
@@ -117,6 +133,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def ensure_cert(ip):
+    """Self-signed certificate for this IP, kept in CERT_DIR and made again only when the IP changes."""
     os.makedirs(CERT_DIR, exist_ok=True)
     cert, key, ipfile = (os.path.join(CERT_DIR, n) for n in ("cert.pem", "key.pem", "ip.txt"))
     if os.path.exists(cert) and os.path.exists(ipfile) and open(ipfile).read().strip() == ip:
@@ -135,13 +152,22 @@ def ensure_cert(ip):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--usb", action="store_true", help="plain HTTP for adb reverse (http://localhost)")
+    ap.add_argument("--both", action="store_true", help="HTTP on 8080 and HTTPS on 8443 at the same time")
     ap.add_argument("--port", type=int, default=None)
     a = ap.parse_args()
-    port = a.port or (8080 if a.usb else 8443)
     os.makedirs(MODELS, exist_ok=True)
+    os.makedirs(REPORTS, exist_ok=True)
     handler = functools.partial(Handler, directory=ROOT)
+    ip = os.environ.get("PUBLIC_HOST") or lan_ip()
+    if a.both:
+        import threading
+        plain = http.server.ThreadingHTTPServer(("0.0.0.0", 8080), handler)
+        threading.Thread(target=plain.serve_forever, daemon=True).start()
+        print("\nOn this computer open:  http://localhost:8080")
+        port = 8443
+    else:
+        port = a.port or (8080 if a.usb else 8443)
     httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
-    ip = lan_ip()
     if a.usb:
         print(f"\nServing on http://localhost:{port}")
         print(f"On the PC run:   adb reverse tcp:{port} tcp:{port}")
@@ -152,8 +178,10 @@ def main():
         ctx.load_cert_chain(cert, key)
         httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
         print(f"\nOn the Quest open Meta Quest Browser:  https://{ip}:{port}")
+        if ip.startswith("172.") and not os.environ.get("PUBLIC_HOST"):
+            print("(Inside Docker: set PUBLIC_HOST to this computer's Wi-Fi IP so the Quest address is right.)")
         print("First time: the browser warns about the certificate -> Advanced -> Proceed.\n")
-    print(f"Models folder: {MODELS}")
+    print(f"Models folder: {MODELS}   Reports folder: {REPORTS}", flush=True)
     print("Press Ctrl+C to stop.")
     try:
         httpd.serve_forever()

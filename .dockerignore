@@ -1,0 +1,14 @@
+# keep the image small and never ship private or local files
+.git
+.github
+.cert
+reports
+docs
+**/.DS_Store
+*.apk
+*.keystore
+password.txt
+node_modules
+__pycache__
+*.pyc
+.env

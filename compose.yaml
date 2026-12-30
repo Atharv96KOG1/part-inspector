@@ -1,0 +1,33 @@
+# docker compose up            -> runs the app (http://localhost:8080, Quest: https://<PUBLIC_HOST>:8443)
+# docker compose up dev        -> same, but serves your working copy live: edit a file, reload the page
+#
+# Put this computer's Wi-Fi IP in a .env file next to this file:   PUBLIC_HOST=192.168.1.20
+services:
+  app:
+    image: ghcr.io/atharv96kog1/part-inspector:latest
+    build: .
+    ports: ["8080:8080", "8443:8443"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+    volumes:
+      - reports:/data/reports      # reports saved from the headset
+      - cert:/data/cert            # HTTPS certificate: kept, so the Quest accepts it once
+      - ./models:/app/models:ro    # drop IGES/STEP/STL files here: they appear in the app
+    restart: unless-stopped
+
+  dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      target: runtime
+    ports: ["8080:8080", "8443:8443"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+    volumes:
+      - .:/app:ro                  # your working copy, live
+      - reports:/data/reports
+      - cert:/data/cert
+
+volumes:
+  reports:
+  cert:

@@ -1,3 +1,5 @@
 .cert/
 .DS_Store
 reports/
+.env
+__pycache__/

@@ -36,3 +36,5 @@ console.log('pivot tip error (mm):', (worstPiv*1000).toFixed(3), 'rms(mm):', (r.
   const {T}=solve321(m,r); const q=[0.005,0,-0.005]; const A=apply4(T,q),B=apply4(G,q);
   const e=Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2]); console.log('boundary case err (m):', e.toExponential(2), e<1e-9?'PASS':'FAIL');
 }
+
+if (!(worst<1e-9 && worstPiv<5e-4)) { console.error('align test FAILED'); process.exit(1); }
