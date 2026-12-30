@@ -1,0 +1,72 @@
+# On every push to main (and on version tags): run all tests, build the Docker image for
+# Intel/AMD (amd64) and ARM (arm64, Apple Silicon), and store it at ghcr.io/atharv96kog1/part-inspector.
+# Pull requests only test and build; nothing is pushed.
+name: Test and publish Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/atharv96kog1/part-inspector
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        id: v
+        run: echo "version=$(grep -o "APP_VERSION = '[0-9.]*'" app.js | grep -o '[0-9.]*[0-9]')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Run tests (Docker test stage)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the image
+        run: |
+          docker build -t pi-smoke --build-arg VERSION=${{ steps.v.outputs.version }} .
+          docker run -d --name pi -p 8080:8080 -p 8443:8443 -e PUBLIC_HOST=127.0.0.1 pi-smoke
+          for i in $(seq 1 20); do curl -fsS http://localhost:8080/index.html >/dev/null && break; sleep 1; done
+          curl -fsS http://localhost:8080/app.js | grep -q "APP_VERSION = '${{ steps.v.outputs.version }}'"
+          curl -fsSk https://localhost:8443/index.html >/dev/null
+          curl -fsS http://localhost:8080/api/models | grep -q P24R5W1008880037.IGS
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/serve.py)" = 404
+          docker logs pi
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
